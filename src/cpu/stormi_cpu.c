@@ -1,15 +1,22 @@
-#include <math.h>
-#include <stdbool.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <time.h>
-#include <ctype.h>
+#include<ctype.h>
+#include<math.h>
+#include<stdbool.h>
+#include<stdio.h>
+#include<stdlib.h>
+#include<string.h>
+#include<time.h>
+
+typedef enum{
+    MODALITA_CERCHIO=0,
+    MODALITA_ASSENTE,
+    MODALITA_INSEGUI_BRANCO,
+    MODALITA_INSEGUI_DEBOLE
+}ModalitaPredatore;
 
 typedef struct{
     int numeroElementi;
     int passiMisurati;
     int passiRiscaldamento;//Passi iniziali esclusi dal cronometro
-    //servono per non considerare i transitori iniziali e misurare quindi vere prestazioni
     float passoTempo;//Delta t
     float larghezzaMondo;
     float altezzaMondo;
@@ -25,15 +32,18 @@ typedef struct{
     bool usaPredatore;
     unsigned int seme;//Seme per il rand per confrontare prestazioni
 }ParametriSimulazione;
+
 static void usage(const char*nomeProgramma){
-    fprintf(stderr,"Uso: %s [numeroElementi] [passiMisurati]\n",nomeProgramma);
-    fprintf(stderr,"  numeroElementi: intero positivo (default: 1000)\n");
-    fprintf(stderr,"  passiMisurati:  intero positivo (default: 100)\n");
+    fprintf(stderr,"Uso: %s [numeroElementi] [passiMisurati] [modalitaPredatore]\n",nomeProgramma);
+    fprintf(stderr,"  numeroElementi:    intero positivo (default: 1000)\n");
+    fprintf(stderr,"  passiMisurati:     intero positivo (default: 100)\n");
+    fprintf(stderr,"  modalitaPredatore: cerchio | assente | inseguiBranco | inseguiDebole (default: cerchio)\n");
 }
+
 static void limitaVettore(float*vx,float*vy,float massimo){
     float normaQuadra=(*vx)*(*vx)+(*vy)*(*vy);
     float massimoQuadro=massimo*massimo;
-    if(normaQuadra>massimoQuadro && normaQuadra>1e-12f){//>1e-12f serve a evitare divisioni per zero
+    if(normaQuadra>massimoQuadro&&normaQuadra>1e-12f){//Evita divisioni per zero
         float norma=sqrtf(normaQuadra);//Lunghezza reale del vettore
         float fattore=massimo/norma;//Rapporto di scala per rientrare nel limite
         *vx=(*vx)*fattore;
@@ -45,6 +55,60 @@ static void scambiaPuntatori(float**a,float**b){
     float*temp=*a;
     *a=*b;
     *b=temp;
+}
+
+static void avvolgiCoordinate(float*x,float*y,float larghezzaMondo,float altezzaMondo){
+    if(*x<0.0f)*x+=larghezzaMondo;
+    if(*x>=larghezzaMondo)*x-=larghezzaMondo;
+    if(*y<0.0f)*y+=altezzaMondo;
+    if(*y>=altezzaMondo)*y-=altezzaMondo;
+}
+
+static void aggiornaPredatore(
+    ModalitaPredatore modalita,
+    int passoGlobale,
+    int numeroElementi,
+    const float*posXCurr,
+    const float*posYCurr,
+    float larghezzaMondo,
+    float altezzaMondo,
+    float*predatoreX,
+    float*predatoreY,
+    bool*usaPredatore
+){
+    if(modalita==MODALITA_ASSENTE){
+        *usaPredatore=false;
+        return;
+    }
+    *usaPredatore=true;
+    if(modalita==MODALITA_CERCHIO){
+        float angolo=(float)passoGlobale*0.1f;
+        *predatoreX=larghezzaMondo*0.5f+20.0f*cosf(angolo);
+        *predatoreY=altezzaMondo*0.5f+20.0f*sinf(angolo);
+        return;
+    }
+    float bersaglioX=*predatoreX;
+    float bersaglioY=*predatoreY;
+    if(modalita==MODALITA_INSEGUI_BRANCO){
+        double sommaX=0.0;
+        double sommaY=0.0;
+        for(int i=0;i<numeroElementi;++i){
+            sommaX+=(double)posXCurr[i];
+            sommaY+=(double)posYCurr[i];
+        }
+        bersaglioX=(float)(sommaX/(double)numeroElementi);
+        bersaglioY=(float)(sommaY/(double)numeroElementi);
+    }else if(modalita==MODALITA_INSEGUI_DEBOLE){
+        int idxBersaglio=rand()%numeroElementi;
+        bersaglioX=posXCurr[idxBersaglio];
+        bersaglioY=posYCurr[idxBersaglio];
+    }
+    float dx=bersaglioX-(*predatoreX);
+    float dy=bersaglioY-(*predatoreY);
+    limitaVettore(&dx,&dy,1.5f);
+    *predatoreX+=dx;
+    *predatoreY+=dy;
+    avvolgiCoordinate(predatoreX,predatoreY,larghezzaMondo,altezzaMondo);
 }
 
 static void passoSimulazioneCpu(
@@ -140,10 +204,7 @@ static void passoSimulazioneCpu(
         px+=vx*p->passoTempo;
         py+=vy*p->passoTempo;
 
-        if(px<0.0f)px+=p->larghezzaMondo;
-        if(px>=p->larghezzaMondo)px-=p->larghezzaMondo;
-        if(py<0.0f)py+=p->altezzaMondo;
-        if(py>=p->altezzaMondo)py-=p->altezzaMondo;
+        avvolgiCoordinate(&px,&py,p->larghezzaMondo,p->altezzaMondo);
 
         posXOut[i]=px;
         posYOut[i]=py;
@@ -182,7 +243,9 @@ int main(int argc,char**argv){
     p.usaPredatore=true;
     p.seme=42u;
 
-    if(argc>3){
+    ModalitaPredatore modalita=MODALITA_CERCHIO;
+
+    if(argc>4){
         usage(argv[0]);
         return 1;
     }
@@ -222,6 +285,16 @@ int main(int argc,char**argv){
         }
         p.passiMisurati=val;
     }
+    if(argc>=4){
+        if(strcmp(argv[3],"cerchio")==0)modalita=MODALITA_CERCHIO;
+        else if(strcmp(argv[3],"assente")==0)modalita=MODALITA_ASSENTE;
+        else if(strcmp(argv[3],"inseguiBranco")==0)modalita=MODALITA_INSEGUI_BRANCO;
+        else if(strcmp(argv[3],"inseguiDebole")==0)modalita=MODALITA_INSEGUI_DEBOLE;
+        else{
+            usage(argv[0]);
+            return 1;
+        }
+    }
 
     size_t byteArray=(size_t)p.numeroElementi*sizeof(float);
 
@@ -258,9 +331,10 @@ int main(int argc,char**argv){
     float predatoreY=p.altezzaMondo*0.5f;
 
     for(int s=0;s<p.passiRiscaldamento;++s){
-        float angolo=(float)s*0.1f;
-        predatoreX=p.larghezzaMondo*0.5f+20.0f*cosf(angolo);
-        predatoreY=p.altezzaMondo*0.5f+20.0f*sinf(angolo);
+        aggiornaPredatore(
+            modalita,s,p.numeroElementi,posXCurr,posYCurr,
+            p.larghezzaMondo,p.altezzaMondo,&predatoreX,&predatoreY,&p.usaPredatore
+        );
         passoSimulazioneCpu(
             posXCurr,posYCurr,velXCurr,velYCurr,
             posXNext,posYNext,velXNext,velYNext,
@@ -274,9 +348,11 @@ int main(int argc,char**argv){
 
     double inizioMs=tempoMsAdesso();
     for(int s=0;s<p.passiMisurati;++s){
-        float angolo=(float)(s+p.passiRiscaldamento)*0.1f;
-        predatoreX=p.larghezzaMondo*0.5f+20.0f*cosf(angolo);
-        predatoreY=p.altezzaMondo*0.5f+20.0f*sinf(angolo);
+        int passoGlobale=s+p.passiRiscaldamento;
+        aggiornaPredatore(
+            modalita,passoGlobale,p.numeroElementi,posXCurr,posYCurr,
+            p.larghezzaMondo,p.altezzaMondo,&predatoreX,&predatoreY,&p.usaPredatore
+        );
         passoSimulazioneCpu(
             posXCurr,posYCurr,velXCurr,velYCurr,
             posXNext,posYNext,velXNext,velYNext,
