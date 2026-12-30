@@ -16,21 +16,21 @@ typedef enum {
 typedef struct {
     int numeroElementi;
     int passiMisurati;
-    int passiRiscaldamento; // Passi iniziali esclusi dal cronometro
-    float passoTempo;       // Delta t
+    int passiRiscaldamento; //frame iniziali warmup esclusi dal timer per stabilizzare cache/CPU
+    float passoTempo;       //delta t
     float larghezzaMondo;
     float altezzaMondo;
-    float raggioVicini;     // Raggio entro cui si osservano i compagni
-    float raggioDistanza;   // Raggio minimo per evitare sovrapposizioni
-    float raggioPredatore;  // Raggio entro cui si scappa dal predatore
-    float pesoDistanza;     // Peso della spinta di allontanamento
-    float pesoAllineamento; // Peso della spinta ad allineare la velocita
-    float pesoCoesione;     // Peso della spinta verso il centro del gruppo
-    float pesoPredatore;    // Peso della fuga dal predatore
+    float raggioVicini;
+    float raggioDistanza;
+    float raggioPredatore;  
+    float pesoDistanza;     //peso della spinta di allontanamento
+    float pesoAllineamento; //peso della spinta ad allineare la velocita
+    float pesoCoesione;     //peso della spinta verso il centro del gruppo
+    float pesoPredatore;    //peso della fuga dal predatore
     float velocitaMassima;
     float sterzataMassima;
     bool usaPredatore;
-    unsigned int seme;      // Seme per il rand per confrontare prestazioni
+    unsigned int seme;      //seme per il rand per confrontare prestazioni
 } ParametriSimulazione;
 
 static void usage(const char *nomeProgramma) {
